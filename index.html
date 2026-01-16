@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<title>Orion Indicador PRO+ Futuro</title>
+
+<style>
+body {
+    background: #020617;
+    color: #e5e7eb;
+    font-family: Arial, sans-serif;
+    padding: 30px;
+    text-align: center;
+}
+
+.container {
+    max-width: 500px;
+    margin: auto;
+    background: #0f172a;
+    padding: 20px;
+    border-radius: 14px;
+}
+
+input {
+    width: 100%;
+    padding: 12px;
+    margin-bottom: 10px;
+    border-radius: 8px;
+    border: none;
+    font-size: 16px;
+}
+
+button {
+    width: 100%;
+    padding: 14px;
+    background: #2563eb;
+    color: white;
+    border: none;
+    border-radius: 10px;
+    font-size: 17px;
+    cursor: pointer;
+    margin-bottom: 10px;
+}
+
+button:disabled {
+    background: #334155;
+    cursor: not-allowed;
+}
+
+.card {
+    background: #020617;
+    padding: 12px;
+    border-radius: 10px;
+    margin-bottom: 10px;
+}
+
+.call { color: #22c55e; font-weight: bold; }
+.put { color: #ef4444; font-weight: bold; }
+
+.timer-circle {
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    border: 8px solid #2563eb;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 15px auto;
+    font-size: 18px;
+}
+
+.historico {
+    background: #020617;
+    padding: 10px;
+    border-radius: 10px;
+    text-align: left;
+    max-height: 150px;
+    overflow-y: auto;
+    font-size: 14px;
+}
+
+.hidden { display: none; }
+</style>
+</head>
+
+<body>
+
+<div class="container" id="login">
+    <h2>🔐 Acesso Restrito</h2>
+    <input type="password" id="senha" placeholder="Digite a senha">
+    <button onclick="entrar()">Entrar</button>
+    <p id="erro" style="color:red;"></p>
+</div>
+
+<div class="container hidden" id="app">
+    <h2>📊 Orion Indicador PRO+ Futuro</h2>
+
+    <div id="sinais"></div>
+
+    <div class="timer-circle" id="circle">120</div>
+
+    <button id="btn" onclick="gerarSinais()">Gerar Sinal</button>
+
+    <h3>🕒 Histórico</h3>
+    <div class="historico" id="historico"></div>
+</div>
+
+<audio id="alerta">
+  <source src="https://actions.google.com/sounds/v1/alarms/beep_short.ogg" type="audio/ogg">
+</audio>
+
+<script>
+const SENHA = "1234";
+const pares = ["EUR/USD", "GBP/USD", "USD/JPY", "AUD/USD"];
+let historico = [];
+let intervalo;
+let sinalGerado = false; // Apenas 1 sinal
+
+// Login
+function entrar() {
+    const s = document.getElementById("senha").value;
+    if (s === SENHA) {
+        document.getElementById("login").classList.add("hidden");
+        document.getElementById("app").classList.remove("hidden");
+        verificarBloqueio();
+    } else {
+        document.getElementById("erro").innerText = "Senha incorreta";
+    }
+}
+
+// Função para obter hora/minuto atual
+function minutoAtual() {
+    const agora = new Date();
+    return `${agora.getFullYear()}-${agora.getMonth()}-${agora.getDate()}-${agora.getHours()}-${agora.getMinutes()}`;
+}
+
+// Gerar 1 sinal com hora FUTURA (+5 min)
+function gerarSinais() {
+    if (sinalGerado) return;
+
+    const ultimo = localStorage.getItem("ultimo_sinal");
+    const minuto = minutoAtual();
+
+    if (ultimo === minuto) {
+        bloquearBotao();
+        return;
+    }
+
+    localStorage.setItem("ultimo_sinal", minuto);
+    bloquearBotao();
+
+    const sinais = document.getElementById("sinais");
+    sinais.innerHTML = "";
+
+    // Hora de entrada +5 min
+    const agora = new Date();
+    const entradaFutura = new Date(agora.getTime() + 5 * 60000);
+    const horaEntrada = entradaFutura.toLocaleTimeString("pt-PT", {hour:'2-digit', minute:'2-digit'});
+
+    // Gerar apenas 1 sinal
+    const par = pares[Math.floor(Math.random() * pares.length)];
+    const dir = Math.random() > 0.5 ? "CALL" : "PUT";
+    const cls = dir === "CALL" ? "call" : "put";
+
+    sinais.innerHTML = `
+        <div class="card">
+            ${par}<br>
+            <span class="${cls}">${dir}</span> • 1 minuto<br>
+            🕒 Entrada: ${horaEntrada}
+        </div>
+    `;
+
+    historico.unshift(`${horaEntrada} - ${par} - ${dir}`);
+    atualizarHistorico();
+
+    sinalGerado = true; // marca que já gerou sinal
+}
+
+// Cooldown 120s com timer circular
+function bloquearBotao() {
+    const btn = document.getElementById("btn");
+    btn.disabled = true;
+
+    const circle = document.getElementById("circle");
+    let segundos = 120;
+
+    circle.innerText = segundos;
+
+    intervalo = setInterval(() => {
+        segundos--;
+        circle.innerText = segundos;
+
+        if (segundos <= 0) {
+            clearInterval(intervalo);
+            btn.disabled = false;
+            circle.innerText = "✔";
+            document.getElementById("alerta").play();
+        }
+    }, 1000);
+}
+
+// Verifica bloqueio ao entrar
+function verificarBloqueio() {
+    const ultimo = localStorage.getItem("ultimo_sinal");
+    if (!ultimo) return;
+
+    if (ultimo === minutoAtual()) {
+        bloquearBotao();
+    }
+}
+
+// Atualizar histórico
+function atualizarHistorico() {
+    document.getElementById("historico").innerHTML =
+        historico.slice(0, 10).map(h => "• " + h).join("<br>");
+}
+</script>
+
+</body>
+</html>
